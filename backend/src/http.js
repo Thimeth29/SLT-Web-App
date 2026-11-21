@@ -19,18 +19,25 @@ export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export async function authenticate(req, res, next) {
   try {
     const h = req.headers.authorization || "";
-    if (!h.startsWith("Bearer ")) return res.status(401).json({ message: "Not authenticated" });
+    const bearer = h.startsWith("Bearer ") ? h.slice(7) : "";
+    const token = req.cookies?.portal_session || bearer;
+    if (!token) return res.status(401).json({ message: "Not authenticated" });
     let payload;
-    try { payload = jwt.verify(h.slice(7), cfg.jwtSecret); } catch { return res.status(401).json({ message: "Invalid or expired session" }); }
-    const [rows] = await pool.query("SELECT id, full_name, email, role, enabled FROM users WHERE id = ?", [payload.sub]);
+    try { payload = jwt.verify(token, cfg.jwtSecret); } catch { return res.status(401).json({ message: "Invalid or expired session" }); }
+    const [rows] = await pool.query("SELECT id, full_name, email, role, manager_id, enabled FROM users WHERE id = ?", [payload.sub]);
     const u = rows[0];
     if (!u || !u.enabled) return res.status(401).json({ message: "Not authenticated" });
-    req.user = { id: u.id, fullName: u.full_name, email: u.email, role: u.role };
+    req.user = { id: u.id, fullName: u.full_name, email: u.email, role: u.role, managerId: u.manager_id };
     next();
   } catch (e) { next(e); }
 }
 
 export function adminOnly(req, res, next) {
   if (req.user?.role !== "ADMIN") return res.status(403).json({ message: "Admin access required" });
+  next();
+}
+
+export function adminOrDgm(req, res, next) {
+  if (!["ADMIN", "DGM"].includes(req.user?.role)) return res.status(403).json({ message: "Admin or DGM access required" });
   next();
 }

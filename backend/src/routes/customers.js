@@ -5,6 +5,8 @@ import { EMAIL_RE, HttpError, require_, str, wrap } from "../http.js";
 
 const router = Router();
 const isAdmin = (u) => u.role === "ADMIN";
+const isDgm = (u) => u.role === "DGM";
+const canSeeAll = (u) => isAdmin(u) || isDgm(u);
 
 const SELECT = "SELECT c.*, u.full_name AS owner_name, u.email AS owner_email FROM customers c JOIN users u ON u.id = c.owner_id";
 
@@ -78,10 +80,19 @@ function parse(body) {
 }
 
 async function findAccessible(id, user) {
-  const [rows] = await pool.query(
-    SELECT + " WHERE c.id = ?" + (isAdmin(user) ? "" : " AND c.owner_id = ?"),
-    isAdmin(user) ? [id] : [id, user.id]
-  );
+  let query, params;
+  if (isAdmin(user)) {
+    query = SELECT + " WHERE c.id = ?";
+    params = [id];
+  } else if (isDgm(user)) {
+    // DGM sees records owned by themselves or their account managers
+    query = SELECT + " JOIN users ou ON ou.id = c.owner_id WHERE c.id = ? AND (c.owner_id = ? OR ou.manager_id = ?)";
+    params = [id, user.id, user.id];
+  } else {
+    query = SELECT + " WHERE c.id = ? AND c.owner_id = ?";
+    params = [id, user.id];
+  }
+  const [rows] = await pool.query(query, params);
   if (!rows[0]) throw new HttpError(404, "Record not found");
   return rows[0];
 }
@@ -113,8 +124,15 @@ function buildFilter(req) {
   const where = [];
   const args = [];
 
-  // Account holders only see their own records, Admins see all
-  if (!isAdmin(req.user)) {
+  // Visibility filter based on role
+  if (isAdmin(req.user)) {
+    // Admin sees all records — no extra WHERE needed
+  } else if (isDgm(req.user)) {
+    // DGM sees records owned by themselves or their ACCOUNT_MANAGERs
+    where.push("(c.owner_id = ? OR EXISTS (SELECT 1 FROM users am WHERE am.id = c.owner_id AND am.manager_id = ?))");
+    args.push(req.user.id, req.user.id);
+  } else {
+    // ACCOUNT_MANAGER sees only their own records
     where.push("c.owner_id = ?");
     args.push(req.user.id);
   }
@@ -201,7 +219,9 @@ function buildFilter(req) {
 
 function toCsvField(val) {
   if (val === null || val === undefined) return '""';
-  const s = String(val).replace(/"/g, '""');
+  let s = String(val);
+  if (/^[=+\-@]/.test(s) || /^\t/.test(s) || /^\r/.test(s)) s = "'" + s;
+  s = s.replace(/"/g, '""');
   return `"${s}"`;
 }
 
@@ -238,7 +258,7 @@ router.get("/export", wrap(async (req, res) => {
     "Service Type",
     "Location",
     "Account Manager",
-    ...(isAdmin(req.user) ? ["Entered By (Name)", "Entered By (Email)"] : []),
+    ...(canSeeAll(req.user) ? ["Entered By (Name)", "Entered By (Email)"] : []),
     "Created At",
     "Updated At",
   ];
@@ -264,7 +284,7 @@ router.get("/export", wrap(async (req, res) => {
         svc.serviceType,
         item.location,
         item.accountManager,
-        ...(isAdmin(req.user) ? [item.ownerName, item.ownerEmail] : []),
+        ...(canSeeAll(req.user) ? [item.ownerName, item.ownerEmail] : []),
         fmt(item.createdAt),
         fmt(item.updatedAt),
       ];
@@ -333,7 +353,7 @@ router.put("/:id", wrap(async (req, res) => {
 
 // DELETE /api/customers/:id
 router.delete("/:id", wrap(async (req, res) => {
-  if (!isAdmin(req.user)) throw new HttpError(403, "Only admins can delete records");
+  if (!canSeeAll(req.user)) throw new HttpError(403, "Only admins and DGMs can delete records");
   const c = await findAccessible(req.params.id, req.user);
   await pool.query("DELETE FROM customers WHERE id = ?", [c.id]);
   res.status(204).end();

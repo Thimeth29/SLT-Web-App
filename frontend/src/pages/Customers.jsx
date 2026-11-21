@@ -2,13 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, downloadFile } from "../api.js";
 import { useAuth } from "../auth.jsx";
-import { CONTACT_TYPES, LOCATIONS, SERVICE_TYPES } from "../constants.js";
+import { useToast } from "../App.jsx";
+import { CONTACT_TYPES, LOCATIONS, LOCATION_META, SERVICE_META, SERVICE_TYPES } from "../constants.js";
 
 // Clean inline vector icons
 function SearchIcon() {
   return (
     <svg className="search-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
     </svg>
   );
 }
@@ -53,8 +54,17 @@ function TrashIcon() {
   );
 }
 
+function CopyIcon() {
+  return (
+    <svg fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" style={{ width: 12, height: 12 }}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 011.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 00-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 01-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 00-3.375-3.375h-1.5a1.125 1.125 0 01-1.125-1.125v-1.5a3.375 3.375 0 00-3.375-3.375H9.75" />
+    </svg>
+  );
+}
+
 export default function Customers() {
   const { isAdmin } = useAuth();
+  const { showToast } = useToast();
   const [q, setQ] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [organization, setOrganization] = useState("");
@@ -69,6 +79,7 @@ export default function Customers() {
   const [error, setError] = useState("");
   const [exporting, setExporting] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [tableLoading, setTableLoading] = useState(false);
 
   // Build query params based on current filter state
   const buildParams = useCallback(() => {
@@ -85,11 +96,18 @@ export default function Customers() {
   }, [q, customerName, organization, accountManager, location, serviceType, startDate, endDate]);
 
   const load = useCallback(() => {
+    setTableLoading(true);
     const p = buildParams();
     p.set("page", page);
     api("/customers?" + p.toString())
-      .then(setData)
-      .catch((e) => setError(e.message));
+      .then((res) => {
+        setData(res);
+        setTableLoading(false);
+      })
+      .catch((e) => {
+        setError(e.message);
+        setTableLoading(false);
+      });
   }, [buildParams, page]);
 
   useEffect(() => {
@@ -107,14 +125,22 @@ export default function Customers() {
     setStartDate("");
     setEndDate("");
     setPage(0);
+    showToast("Filters reset to default view");
+  };
+
+  const handleCopy = (text, label) => {
+    navigator.clipboard?.writeText(text);
+    showToast(`${label} copied to clipboard`);
   };
 
   const handleExport = async () => {
     setExporting(true);
     setError("");
+    showToast("Generating CSV export file...");
     try {
       const p = buildParams();
-      await downloadFile("/customers/export?" + p.toString(), "slt_customers_export.csv");
+      await downloadFile("/customers/export?" + p.toString(), "slt_idc_customers_export.csv");
+      showToast("Download completed successfully!");
     } catch (err) {
       setError(err.message || "Failed to export data");
     } finally {
@@ -123,9 +149,10 @@ export default function Customers() {
   };
 
   const remove = async (c) => {
-    if (!confirm(`Delete customer ${c.customerName} and all associated services?`)) return;
+    if (!confirm(`Are you sure you want to delete customer "${c.customerName}" and all associated data center services?`)) return;
     try {
       await api("/customers/" + c.id, { method: "DELETE" });
+      showToast(`Customer "${c.customerName}" deleted`);
       load();
     } catch (e) {
       setError(e.message);
@@ -136,6 +163,9 @@ export default function Customers() {
     q || customerName || organization || accountManager || location || serviceType || startDate || endDate
   );
 
+  // Count active filters
+  const activeFiltersCount = [q, customerName, organization, accountManager, location, serviceType, startDate, endDate].filter(Boolean).length;
+
   // Calculate unique services count on current page
   const servicesOnPage = data.items.reduce((acc, curr) => acc + (curr.services?.length || 0), 0);
 
@@ -144,9 +174,11 @@ export default function Customers() {
       {/* Top Header Row */}
       <div className="header-row">
         <div>
-          <h2>{isAdmin ? "Enterprise Customer Directory" : "My Assigned Customers"}</h2>
+          <h2>
+            <span>{isAdmin ? "Enterprise Customer Directory" : "My Assigned Customers"}</span>
+          </h2>
           <span className="subtitle">
-            Manage customer profiles, enterprise data center services, and location contracts.
+            Manage SLTMobitel Data Center customer profiles, cloud subscriptions, and location contracts.
           </span>
         </div>
         <div className="header-actions">
@@ -157,27 +189,35 @@ export default function Customers() {
           >
             <FilterIcon />
             <span>{showAdvanced ? "Hide Detailed Filters" : "Detailed Filters"}</span>
+            {activeFiltersCount > 0 && (
+              <span style={{ background: "var(--slt-blue-700)", color: "white", borderRadius: "10px", padding: "1px 6px", fontSize: "11px", fontWeight: 700 }}>
+                {activeFiltersCount}
+              </span>
+            )}
           </button>
           <button
             type="button"
             className="export-btn"
             disabled={exporting || data.totalItems === 0}
             onClick={handleExport}
-            title={data.totalItems === 0 ? "No records to export" : "Export current view to CSV/Excel"}
+            title={data.totalItems === 0 ? "No records to export" : "Export current view to Excel / CSV"}
           >
             <ExportIcon />
-            <span>{exporting ? "Generating CSV..." : "Export to CSV"}</span>
+            <span>{exporting ? "Generating..." : "Export to CSV"}</span>
           </button>
         </div>
       </div>
 
-      {/* Stats Overview Row */}
+      {/* Stats Overview Row — SLTMobitel Themed */}
       <div className="metrics-grid">
-        <div className="metric-card">
+        <div className="metric-card blue">
           <div className="metric-data">
-            <span className="metric-title">Total Records</span>
+            <span className="metric-title">Enterprise Accounts</span>
             <span className="metric-value">{data.totalItems || 0}</span>
-            <span className="metric-subtitle">Active accounts in portal</span>
+            <span className="metric-subtitle">
+              <span className="pill-dot" style={{ background: "var(--slt-blue-700)" }}></span>
+              Total registered clients
+            </span>
           </div>
           <div className="metric-icon-box blue">
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -186,11 +226,14 @@ export default function Customers() {
           </div>
         </div>
 
-        <div className="metric-card">
+        <div className="metric-card cyan">
           <div className="metric-data">
             <span className="metric-title">Current View</span>
             <span className="metric-value">{data.items.length || 0}</span>
-            <span className="metric-subtitle">Records shown on page {page + 1}</span>
+            <span className="metric-subtitle">
+              <span className="pill-dot" style={{ background: "var(--idc-cyan-600)" }}></span>
+              Showing on page {page + 1}
+            </span>
           </div>
           <div className="metric-icon-box cyan">
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -199,11 +242,14 @@ export default function Customers() {
           </div>
         </div>
 
-        <div className="metric-card">
+        <div className="metric-card green">
           <div className="metric-data">
-            <span className="metric-title">Active Services</span>
+            <span className="metric-title">IDC Active Subscriptions</span>
             <span className="metric-value">{servicesOnPage}</span>
-            <span className="metric-subtitle">Subscriptions in current view</span>
+            <span className="metric-subtitle">
+              <span className="pill-dot" style={{ background: "var(--mobitel-green-500)" }}></span>
+              Data center services active
+            </span>
           </div>
           <div className="metric-icon-box green">
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -213,13 +259,51 @@ export default function Customers() {
         </div>
       </div>
 
+      {/* Quick Location Pills Bar */}
+      <div className="location-pills-bar">
+        <span style={{ fontSize: "12.5px", fontWeight: 700, color: "var(--slate-500)", textTransform: "uppercase", letterSpacing: "0.04em", marginRight: "4px" }}>
+          Location:
+        </span>
+        <button
+          type="button"
+          className={`location-pill ${location === "" ? "active" : ""}`}
+          onClick={() => { setLocation(""); setPage(0); }}
+        >
+          All Locations
+        </button>
+        <button
+          type="button"
+          className={`location-pill ${location === "HEADQUARTERS" ? "active" : ""}`}
+          onClick={() => { setLocation("HEADQUARTERS"); setPage(0); }}
+        >
+          <span className="pill-dot" style={{ background: "var(--slt-blue-700)" }}></span>
+          Headquarters
+        </button>
+        <button
+          type="button"
+          className={`location-pill ${location === "WELIKADA" ? "active cyan" : ""}`}
+          onClick={() => { setLocation("WELIKADA"); setPage(0); }}
+        >
+          <span className="pill-dot" style={{ background: "var(--idc-cyan-500)" }}></span>
+          Welikada IDC
+        </button>
+        <button
+          type="button"
+          className={`location-pill ${location === "PITIPANA" ? "active green" : ""}`}
+          onClick={() => { setLocation("PITIPANA"); setPage(0); }}
+        >
+          <span className="pill-dot" style={{ background: "var(--mobitel-green-500)" }}></span>
+          Pitipana Tier III
+        </button>
+      </div>
+
       {/* Filter Card */}
       <div className="filters-card">
         <div className="filters-primary">
           <div className="search-input-wrapper">
             <SearchIcon />
             <input
-              placeholder="Search by customer, org, service ID, manager or email..."
+              placeholder="Search by customer, organization, service ID, manager, or email..."
               value={q}
               onChange={(e) => {
                 setQ(e.target.value);
@@ -259,7 +343,7 @@ export default function Customers() {
           </select>
 
           {hasActiveFilters && (
-            <button type="button" className="clear-btn" onClick={clearFilters}>
+            <button type="button" className="clear-btn" onClick={clearFilters} title="Reset all search filters">
               <ResetIcon />
               <span>Reset</span>
             </button>
@@ -272,7 +356,7 @@ export default function Customers() {
             <div className="filter-group">
               <label>Customer Name</label>
               <input
-                placeholder="e.g. Dialog"
+                placeholder="e.g. Commercial Bank"
                 value={customerName}
                 onChange={(e) => {
                   setCustomerName(e.target.value);
@@ -281,7 +365,7 @@ export default function Customers() {
               />
             </div>
             <div className="filter-group">
-              <label>Organization</label>
+              <label>Organization / Entity</label>
               <input
                 placeholder="e.g. SLT Enterprise"
                 value={organization}
@@ -294,7 +378,7 @@ export default function Customers() {
             <div className="filter-group">
               <label>Account Manager</label>
               <input
-                placeholder="e.g. Amila"
+                placeholder="e.g. Samantha"
                 value={accountManager}
                 onChange={(e) => {
                   setAccountManager(e.target.value);
@@ -336,6 +420,11 @@ export default function Customers() {
 
       {/* Modern Data Table */}
       <div className="table-wrapper">
+        {tableLoading && (
+          <div className="table-loading-bar">
+            <div className="table-loading-bar-fill"></div>
+          </div>
+        )}
         <div className="scroll">
           <table>
             <thead>
@@ -351,78 +440,132 @@ export default function Customers() {
               </tr>
             </thead>
             <tbody>
-              {data.items.map((c) => (
-                <tr key={c.id}>
-                  <td>
-                    <div className="customer-name-cell">
-                      <span>{c.organization}</span>
-                      <strong style={{ fontSize: "14px", color: "var(--slate-900)" }}>{c.customerName}</strong>
-                    </div>
-                  </td>
-                  <td>
-                    <div>{c.contactNumber}</div>
-                    <span className="muted" style={{ fontSize: "12px" }}>{c.email}</span>
-                  </td>
-                  <td>
-                    {c.contacts && c.contacts.length > 0 ? (
-                      c.contacts.map((k, i) => (
-                        <div key={i} style={{ fontSize: "12px", marginBottom: "2px" }}>
-                          <strong>{k.name}</strong> <span className="muted">({CONTACT_TYPES[k.type]})</span>
-                        </div>
-                      ))
-                    ) : (
-                      <span className="muted" style={{ fontSize: "12px" }}>—</span>
-                    )}
-                  </td>
-                  <td>
-                    <div className="tags">
-                      {c.services.map((x) => (
-                        <div key={x.serviceId} className="svc-item">
-                          <span className="svc-id">{x.serviceId}</span>
-                          <span className="svc-tag">{SERVICE_TYPES[x.serviceType]}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </td>
-                  <td>
-                    <span className="location-badge">
-                      <span className="location-dot"></span>
-                      {LOCATIONS[c.location] || c.location}
-                    </span>
-                  </td>
-                  <td>
-                    <span style={{ fontWeight: 500 }}>{c.accountManager}</span>
-                  </td>
-                  {isAdmin && (
+              {data.items.map((c) => {
+                const locClass = c.location ? c.location.toLowerCase() : "headquarters";
+                return (
+                  <tr key={c.id}>
                     <td>
-                      <span title={c.ownerEmail} style={{ fontSize: "12.5px" }}>{c.ownerName}</span>
+                      <div className="customer-name-cell">
+                        <span className="customer-org">{c.organization}</span>
+                        <span className="customer-title">{c.customerName}</span>
+                      </div>
                     </td>
-                  )}
-                  <td>
-                    <div className="actions" style={{ justifyContent: "flex-end" }}>
-                      <Link to={"/customers/" + c.id} className="edit-link" title="Edit Customer Details">
-                        <EditIcon />
-                        <span>Edit</span>
-                      </Link>
-                      {isAdmin && (
+                    <td>
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                        <span style={{ fontWeight: 600 }}>{c.contactNumber}</span>
                         <button
                           type="button"
-                          className="action-btn-danger"
-                          onClick={() => remove(c)}
-                          title="Delete Customer Record"
+                          className="copy-mini-btn"
+                          title="Copy Contact Number"
+                          onClick={() => handleCopy(c.contactNumber, "Phone Number")}
                         >
-                          <TrashIcon />
+                          <CopyIcon />
                         </button>
+                      </div>
+                      <div style={{ fontSize: "12px", color: "var(--slate-500)", marginTop: "2px" }}>
+                        <a href={`mailto:${c.email}`} style={{ color: "inherit", textDecoration: "none" }}>
+                          {c.email}
+                        </a>
+                      </div>
+                    </td>
+                    <td>
+                      {c.contacts && c.contacts.length > 0 ? (
+                        c.contacts.map((k, i) => (
+                          <div key={i} style={{ fontSize: "12px", marginBottom: "3px" }}>
+                            <strong>{k.name}</strong>{" "}
+                            <span className="muted">({CONTACT_TYPES[k.type] || k.type})</span>
+                          </div>
+                        ))
+                      ) : (
+                        <span className="muted" style={{ fontSize: "12px" }}>—</span>
                       )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                    <td>
+                      <div className="tags">
+                        {c.services.map((x) => {
+                          const meta = SERVICE_META[x.serviceType] || { color: "blue", short: x.serviceType };
+                          return (
+                            <div key={x.serviceId} className="svc-item">
+                              <span className="svc-id-box">
+                                {x.serviceId}
+                                <button
+                                  type="button"
+                                  className="copy-mini-btn"
+                                  title="Copy Service ID"
+                                  onClick={() => handleCopy(x.serviceId, "Service ID")}
+                                >
+                                  <CopyIcon />
+                                </button>
+                              </span>
+                              <span className={`svc-tag ${meta.color}`}>
+                                {SERVICE_TYPES[x.serviceType] || x.serviceType}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </td>
+                    <td>
+                      <span className={`location-badge ${locClass}`}>
+                        <span className="location-dot"></span>
+                        {LOCATIONS[c.location] || c.location}
+                      </span>
+                    </td>
+                    <td>
+                      <span style={{ fontWeight: 600, color: "var(--slate-800)" }}>{c.accountManager}</span>
+                    </td>
+                    {isAdmin && (
+                      <td>
+                        <span title={c.ownerEmail} style={{ fontSize: "12.5px" }}>{c.ownerName}</span>
+                      </td>
+                    )}
+                    <td>
+                      <div className="actions" style={{ justifyContent: "flex-end" }}>
+                        <Link to={"/customers/" + c.id} className="edit-link" title="Edit Customer Details">
+                          <EditIcon />
+                          <span>Edit</span>
+                        </Link>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            className="action-btn-danger"
+                            onClick={() => remove(c)}
+                            title="Delete Customer Record"
+                          >
+                            <TrashIcon />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
               {data.items.length === 0 && (
                 <tr>
-                  <td colSpan={isAdmin ? 8 : 7} style={{ textAlign: "center", padding: "48px 16px" }}>
-                    <div style={{ color: "var(--slate-500)", fontSize: "14px" }}>
-                      No customer records match your filter criteria.
+                  <td colSpan={isAdmin ? 8 : 7} style={{ textAlign: "center", padding: "56px 20px" }}>
+                    <div style={{ maxWidth: "380px", margin: "0 auto", display: "flex", flexDirection: "column", alignItems: "center", gap: "12px" }}>
+                      <div style={{ width: 56, height: 56, borderRadius: "50%", background: "var(--slt-blue-50)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--slt-blue-700)" }}>
+                        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ width: 28, height: 28 }}>
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                        </svg>
+                      </div>
+                      <div style={{ fontWeight: 700, fontSize: "16px", color: "var(--slate-800)" }}>
+                        No Customer Records Found
+                      </div>
+                      <p style={{ margin: 0, fontSize: "13px", color: "var(--slate-500)", lineHeight: 1.5 }}>
+                        {hasActiveFilters
+                          ? "None of the records match your active search filters. Try clearing filters to see all accounts."
+                          : "No customer records have been added yet."}
+                      </p>
+                      {hasActiveFilters ? (
+                        <button type="button" className="secondary-btn" onClick={clearFilters} style={{ marginTop: "4px" }}>
+                          Clear All Filters
+                        </button>
+                      ) : (
+                        <Link to="/customers/new" className="export-btn" style={{ textDecoration: "none", marginTop: "4px", padding: "8px 16px", borderRadius: "8px" }}>
+                          Add First Customer
+                        </Link>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -434,7 +577,7 @@ export default function Customers() {
         {/* Pagination Bar */}
         <div className="pagination-bar">
           <span className="pagination-info">
-            Showing <strong>{data.items.length}</strong> of <strong>{data.totalItems}</strong> records
+            Showing <strong>{data.items.length}</strong> of <strong>{data.totalItems}</strong> enterprise records
           </span>
           {data.totalPages > 1 && (
             <div className="pagination-controls">
@@ -446,7 +589,7 @@ export default function Customers() {
               >
                 Previous
               </button>
-              <span style={{ fontSize: "13px", fontWeight: 600, color: "var(--slate-700)", margin: "0 4px" }}>
+              <span style={{ fontSize: "13px", fontWeight: 700, color: "var(--slt-blue-700)", margin: "0 6px" }}>
                 Page {page + 1} of {data.totalPages}
               </span>
               <button

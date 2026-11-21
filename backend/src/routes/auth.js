@@ -26,7 +26,22 @@ async function validToken(token, type) {
   return t;
 }
 
-const checkPassword = (p) => { if (typeof p !== "string" || p.length < 8) throw new HttpError(400, "password: must be at least 8 characters"); };
+const checkPassword = (p) => {
+  if (typeof p !== "string" || p.length < 10 ||
+      !/[a-z]/.test(p) || !/[A-Z]/.test(p) || !/[0-9]/.test(p)) {
+    throw new HttpError(400, "password: must be at least 10 characters and include uppercase, lowercase, and a number");
+  }
+};
+
+function setSessionCookie(res, token) {
+  res.cookie("portal_session", token, {
+    httpOnly: true,
+    secure: cfg.cookieSecure,
+    sameSite: "strict",
+    maxAge: 60 * 60 * 1000,
+    path: "/",
+  });
+}
 
 router.post("/register", wrap(async (req, res) => {
   require_(req.body, ["fullName", "email"]);
@@ -78,7 +93,18 @@ router.post("/login", wrap(async (req, res) => {
     throw new HttpError(401, "Invalid email or password");
   if (!u.enabled) throw new HttpError(403, "Email not verified. Check your inbox.");
   const token = jwt.sign({ role: u.role }, cfg.jwtSecret, { subject: String(u.id), expiresIn: cfg.jwtExpiry });
-  res.json({ token, fullName: u.full_name, email: u.email, role: u.role });
+  setSessionCookie(res, token);
+  res.json({ fullName: u.full_name, email: u.email, role: u.role });
 }));
+
+router.post("/logout", (req, res) => {
+  res.clearCookie("portal_session", {
+    httpOnly: true,
+    secure: cfg.cookieSecure,
+    sameSite: "strict",
+    path: "/",
+  });
+  res.json(OK);
+});
 
 export default router;

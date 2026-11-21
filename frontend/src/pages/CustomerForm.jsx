@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import { api } from "../api.js";
-import { CONTACT_TYPES, LOCATIONS, SERVICE_TYPES } from "../constants.js";
+import { useToast } from "../App.jsx";
+import { CONTACT_TYPES, LOCATION_META, LOCATIONS, SERVICE_META, SERVICE_TYPES } from "../constants.js";
 
 const EMPTY = {
   accountManager: "",
@@ -10,14 +11,14 @@ const EMPTY = {
   contactNumber: "",
   email: "",
   services: [{ serviceId: "", serviceType: "" }],
-  location: "",
+  location: "PITIPANA", // Default to flagship Tier III
   contacts: [],
 };
 
 // SVG icons
 function BackIcon() {
   return (
-    <svg fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" style={{ width: 16, height: 16 }}>
+    <svg fill="none" viewBox="0 0 24 24" strokeWidth="2.5" stroke="currentColor" style={{ width: 16, height: 16 }}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
     </svg>
   );
@@ -25,7 +26,7 @@ function BackIcon() {
 
 function PlusIcon() {
   return (
-    <svg fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" style={{ width: 15, height: 15 }}>
+    <svg fill="none" viewBox="0 0 24 24" strokeWidth="2.5" stroke="currentColor" style={{ width: 15, height: 15 }}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
     </svg>
   );
@@ -33,7 +34,7 @@ function PlusIcon() {
 
 function CheckIcon() {
   return (
-    <svg fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" style={{ width: 16, height: 16 }}>
+    <svg fill="none" viewBox="0 0 24 24" strokeWidth="2.5" stroke="currentColor" style={{ width: 16, height: 16 }}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
     </svg>
   );
@@ -50,6 +51,7 @@ function TrashIcon() {
 export default function CustomerForm() {
   const { id } = useParams();
   const nav = useNavigate();
+  const { showToast } = useToast();
   const [v, setV] = useState(EMPTY);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -110,6 +112,7 @@ export default function CustomerForm() {
         method: id ? "PUT" : "POST",
         body,
       });
+      showToast(id ? "Customer profile updated successfully!" : "New customer profile created!");
       nav("/");
     } catch (err) {
       setError(err.message || "Failed to save customer");
@@ -122,15 +125,15 @@ export default function CustomerForm() {
       {/* Header with back button */}
       <div className="header-row">
         <div>
-          <div style={{ marginBottom: "8px" }}>
+          <div style={{ marginBottom: "10px" }}>
             <Link to="/" className="secondary-btn" style={{ textDecoration: "none", display: "inline-flex" }}>
               <BackIcon />
-              <span>Back to Directory</span>
+              <span>Back to Customer Directory</span>
             </Link>
           </div>
-          <h2>{id ? `Edit Customer: ${v.customerName || "Record"}` : "Create Customer Profile"}</h2>
+          <h2>{id ? `Edit Customer: ${v.customerName || "Profile"}` : "Create Customer Profile"}</h2>
           <span className="subtitle">
-            Configure primary customer credentials, data center service subscriptions, and points of contact.
+            Register enterprise customer credentials, assign SLTMobitel Data Center services, and add facility contacts.
           </span>
         </div>
       </div>
@@ -142,19 +145,27 @@ export default function CustomerForm() {
       )}
 
       <form onSubmit={submit} className="unified-form-card">
-        {/* Section 1: General Info */}
+        {/* Section 1: Customer Profile & Primary Facility */}
         <div className="form-section">
-          <div className="section-header">
-            <h3>General Information</h3>
-            <span className="subtitle">Basic company and account management details</span>
+          <div className="section-header-branded">
+            <div className="section-badge-icon blue">
+              <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ width: 20, height: 20 }}>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+              </svg>
+            </div>
+            <div className="section-title-wrap">
+              <h3>Customer Profile & Primary Facility</h3>
+              <span className="subtitle">General company information and primary SLTMobitel facility allocation</span>
+            </div>
           </div>
+
           <div className="form-grid-2">
             <div className="form-field">
               <label>Customer Name *</label>
               <input
                 type="text"
                 required
-                placeholder="e.g. Acme Corporation"
+                placeholder="e.g. Commercial Bank of Ceylon PLC"
                 value={v.customerName}
                 onChange={(e) => setV({ ...v, customerName: e.target.value })}
               />
@@ -165,41 +176,25 @@ export default function CustomerForm() {
               <input
                 type="text"
                 required
-                placeholder="e.g. SLT Enterprise"
+                placeholder="e.g. SLT Enterprise Corporate"
                 value={v.organization}
                 onChange={(e) => setV({ ...v, organization: e.target.value })}
               />
             </div>
 
             <div className="form-field">
-              <label>Account Manager *</label>
+              <label>Assigned Account Manager *</label>
               <input
                 type="text"
                 required
-                placeholder="Manager name"
+                placeholder="e.g. Samantha Perera"
                 value={v.accountManager}
                 onChange={(e) => setV({ ...v, accountManager: e.target.value })}
               />
             </div>
 
             <div className="form-field">
-              <label>Data Center Location *</label>
-              <select
-                required
-                value={v.location}
-                onChange={(e) => setV({ ...v, location: e.target.value })}
-              >
-                <option value="">Select Location…</option>
-                {Object.entries(LOCATIONS).map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="form-field">
-              <label>Contact Phone Number *</label>
+              <label>Primary Contact Phone *</label>
               <input
                 type="text"
                 required
@@ -209,25 +204,60 @@ export default function CustomerForm() {
               />
             </div>
 
-            <div className="form-field">
-              <label>Email Address *</label>
+            <div className="form-field full">
+              <label>Official Customer Email Address *</label>
               <input
                 type="email"
                 required
-                placeholder="client@company.com"
+                placeholder="client.contact@company.lk"
                 value={v.email}
                 onChange={(e) => setV({ ...v, email: e.target.value })}
               />
             </div>
+
+            {/* Interactive Location Choice Cards */}
+            <div className="form-field full" style={{ marginTop: "6px" }}>
+              <label>Select Data Center Facility Location *</label>
+              <div className="location-selector-grid">
+                {Object.entries(LOCATION_META).map(([key, meta]) => {
+                  const isSel = v.location === key;
+                  return (
+                    <div
+                      key={key}
+                      className={`location-choice-card ${isSel ? `selected ${meta.color}` : ""}`}
+                      onClick={() => setV({ ...v, location: key })}
+                    >
+                      <div className="choice-top-row">
+                        <span className={`choice-tag ${meta.color}`}>{meta.tag}</span>
+                        {isSel && (
+                          <svg fill="currentColor" viewBox="0 0 20 20" style={{ width: 16, height: 16, color: "var(--mobitel-green-600)" }}>
+                            <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                          </svg>
+                        )}
+                      </div>
+                      <span className="choice-name">{meta.name}</span>
+                      <span className="choice-desc">{meta.description}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* Section 2: Services */}
+        {/* Section 2: Data Center Services */}
         <div className="form-section">
-          <div className="section-header-row">
-            <div>
-              <h3>Assigned Data Center Services</h3>
-              <span className="subtitle">Specify each Service ID and corresponding service plan.</span>
+          <div className="section-header-branded" style={{ justifyContent: "space-between" }}>
+            <div style={{ display: "flex", gap: "14px" }}>
+              <div className="section-badge-icon cyan">
+                <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ width: 20, height: 20 }}>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                </svg>
+              </div>
+              <div className="section-title-wrap">
+                <h3>Assigned Data Center Services ({v.services.length})</h3>
+                <span className="subtitle">Specify each unique Service ID and corresponding SLTMobitel plan.</span>
+              </div>
             </div>
             <button type="button" className="secondary-btn" onClick={addService}>
               <PlusIcon />
@@ -236,48 +266,58 @@ export default function CustomerForm() {
           </div>
 
           <div className="dynamic-list">
-            {v.services.map((x, i) => (
-              <div className="dynamic-item-card" key={i}>
-                <span className="dynamic-item-num">#{i + 1}</span>
-                <input
-                  required
-                  placeholder="Service ID (e.g. DC-COL-001)"
-                  value={x.serviceId}
-                  onChange={(e) => setService(i, { serviceId: e.target.value })}
-                />
-                <select
-                  required
-                  value={x.serviceType}
-                  onChange={(e) => setService(i, { serviceType: e.target.value })}
-                >
-                  <option value="">Select Service Type…</option>
-                  {Object.entries(SERVICE_TYPES).map(([k, label]) => (
-                    <option key={k} value={k}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-                {v.services.length > 1 && (
-                  <button
-                    type="button"
-                    className="action-btn-danger"
-                    onClick={() => removeService(i)}
-                    title="Remove Service"
+            {v.services.map((x, i) => {
+              const meta = SERVICE_META[x.serviceType];
+              return (
+                <div className="dynamic-item-card" key={i}>
+                  <span className="dynamic-item-num">{i + 1}</span>
+                  <input
+                    required
+                    placeholder="Service ID (e.g. SLT-COL-001, OS-WEL-102)"
+                    value={x.serviceId}
+                    onChange={(e) => setService(i, { serviceId: e.target.value })}
+                  />
+                  <select
+                    required
+                    value={x.serviceType}
+                    onChange={(e) => setService(i, { serviceType: e.target.value })}
                   >
-                    <TrashIcon />
-                  </button>
-                )}
-              </div>
-            ))}
+                    <option value="">Select Service Type…</option>
+                    {Object.entries(SERVICE_TYPES).map(([k, label]) => (
+                      <option key={k} value={k}>
+                        {label} {SERVICE_META[k]?.category ? `(${SERVICE_META[k].category})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                  {v.services.length > 1 && (
+                    <button
+                      type="button"
+                      className="action-btn-danger"
+                      onClick={() => removeService(i)}
+                      title="Remove this service"
+                    >
+                      <TrashIcon />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
 
         {/* Section 3: Additional Contacts */}
         <div className="form-section" style={{ borderBottom: "none" }}>
-          <div className="section-header-row">
-            <div>
-              <h3>Additional Stakeholder Contacts</h3>
-              <span className="subtitle">Add technical, administrative, billing, or escalation contacts.</span>
+          <div className="section-header-branded" style={{ justifyContent: "space-between" }}>
+            <div style={{ display: "flex", gap: "14px" }}>
+              <div className="section-badge-icon green">
+                <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ width: 20, height: 20 }}>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                </svg>
+              </div>
+              <div className="section-title-wrap">
+                <h3>Additional Stakeholder Contacts ({v.contacts.length})</h3>
+                <span className="subtitle">Add technical escalation leads or administrative decision-makers.</span>
+              </div>
             </div>
             <button type="button" className="secondary-btn" onClick={addContact}>
               <PlusIcon />
@@ -286,32 +326,34 @@ export default function CustomerForm() {
           </div>
 
           {v.contacts.length === 0 ? (
-            <div style={{ textAlign: "center", padding: "28px", background: "var(--slate-50)", borderRadius: "var(--radius-md)", border: "1px dashed var(--slate-300)" }}>
-              <p className="muted" style={{ margin: "0 0 10px 0", fontSize: "13.5px" }}>No additional contacts registered yet.</p>
+            <div style={{ textAlign: "center", padding: "32px", background: "#f8fafc", borderRadius: "var(--radius-lg)", border: "1.5px dashed var(--slate-300)" }}>
+              <p className="muted" style={{ margin: "0 0 12px 0", fontSize: "13.5px" }}>
+                No additional stakeholder contacts registered yet.
+              </p>
               <button type="button" className="secondary-btn" onClick={addContact}>
                 <PlusIcon />
-                <span>Add Contact</span>
+                <span>Add Contact Person</span>
               </button>
             </div>
           ) : (
             <div className="dynamic-list">
               {v.contacts.map((c, i) => (
                 <div className="dynamic-item-card" key={i}>
-                  <span className="dynamic-item-num">#{i + 1}</span>
+                  <span className="dynamic-item-num">{i + 1}</span>
                   <select
                     value={c.type}
                     onChange={(e) => setContact(i, { type: e.target.value })}
-                    style={{ maxWidth: "200px" }}
+                    style={{ maxWidth: "220px" }}
                   >
                     {Object.entries(CONTACT_TYPES).map(([k, label]) => (
                       <option key={k} value={k}>
-                        {label}
+                        {label} Contact
                       </option>
                     ))}
                   </select>
                   <input
                     required
-                    placeholder="Contact Full Name"
+                    placeholder="Contact Full Name & Title"
                     value={c.name}
                     onChange={(e) => setContact(i, { name: e.target.value })}
                   />
@@ -329,14 +371,14 @@ export default function CustomerForm() {
           )}
         </div>
 
-        {/* Form Footer */}
+        {/* Form Footer Actions */}
         <div className="form-footer-actions">
           <button type="button" className="secondary-btn" onClick={() => nav("/")}>
             Cancel
           </button>
-          <button type="submit" disabled={saving}>
+          <button type="submit" className="save-customer-btn" disabled={saving}>
             <CheckIcon />
-            <span>{saving ? "Saving Changes..." : id ? "Update Customer" : "Save Customer"}</span>
+            <span>{saving ? "Saving Record..." : id ? "Update Customer Profile" : "Save Customer Profile"}</span>
           </button>
         </div>
       </form>

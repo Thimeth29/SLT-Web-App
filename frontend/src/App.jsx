@@ -1,14 +1,21 @@
+import { createContext, useContext, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./auth.jsx";
 import { Forgot, Login, Register, Reset, Verify } from "./pages/AuthPages.jsx";
 import Customers from "./pages/Customers.jsx";
 import CustomerForm from "./pages/CustomerForm.jsx";
 import AdminUsers from "./pages/AdminUsers.jsx";
+import SplashScreen from "./components/SplashScreen.jsx";
 
-function Protected({ children, admin }) {
-  const { user, isAdmin } = useAuth();
+// Global Toast System for User-Friendly Instant Feedback
+const ToastContext = createContext(null);
+export const useToast = () => useContext(ToastContext);
+
+function Protected({ children, adminOrDgm, adminOnly }) {
+  const { user, isAdmin, canManageUsers } = useAuth();
   if (!user) return <Navigate to="/login" replace />;
-  if (admin && !isAdmin) return <Navigate to="/" replace />;
+  if (adminOnly && !isAdmin) return <Navigate to="/" replace />;
+  if (adminOrDgm && !canManageUsers) return <Navigate to="/" replace />;
   return children;
 }
 
@@ -46,25 +53,42 @@ function IconLogout() {
 }
 
 export default function App() {
-  const { user, logout, isAdmin } = useAuth();
+  const { user, logout, isAdmin, canManageUsers } = useAuth();
   const location = useLocation();
+  const [toastMsg, setToastMsg] = useState("");
+  const [splashDone, setSplashDone] = useState(false);
 
-  // If user is not authenticated, render auth routes in dedicated full-screen layout
+  const showToast = (msg) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(""), 2800);
+  };
+
+  // If user is not authenticated, render auth routes in dedicated layout
   if (!user) {
     return (
-      <div className="auth-wrapper">
-        <div className="auth-brand-header">
-          <img src="/logo.png" alt="SLTMobitel Data Center" className="auth-logo-img" />
+      <ToastContext.Provider value={{ showToast }}>
+        {!splashDone && <SplashScreen onComplete={() => setSplashDone(true)} />}
+
+        <div className="auth-wrapper page-fade-in">
+          <div className="auth-brand-header">
+            <img src="/logo.png" alt="SLTMobitel Data Center" className="auth-logo-img" />
+            <div className="auth-brand-sub">Internet Data Center Customer Portal</div>
+          </div>
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+            <Route path="/verify" element={<Verify />} />
+            <Route path="/forgot" element={<Forgot />} />
+            <Route path="/reset" element={<Reset />} />
+            <Route path="*" element={<Navigate to="/login" replace />} />
+          </Routes>
+          {toastMsg && (
+            <div className="floating-toast">
+              <span>{toastMsg}</span>
+            </div>
+          )}
         </div>
-        <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
-          <Route path="/verify" element={<Verify />} />
-          <Route path="/forgot" element={<Forgot />} />
-          <Route path="/reset" element={<Reset />} />
-          <Route path="*" element={<Navigate to="/login" replace />} />
-        </Routes>
-      </div>
+      </ToastContext.Provider>
     );
   }
 
@@ -79,100 +103,123 @@ export default function App() {
     : "SLT";
 
   return (
-    <div className="app-shell">
-      {/* 1-Line Top Navigation Bar */}
-      <header className="top-nav-bar">
-        <div className="top-nav-container">
-          {/* Left: Brand Logo & Desktop Navigation Links */}
-          <div className="top-nav-left">
-            <Link to="/" className="top-nav-logo">
-              <img src="/logo.png" alt="SLTMobitel Data Center" />
-            </Link>
+    <ToastContext.Provider value={{ showToast }}>
+      {!splashDone && <SplashScreen onComplete={() => setSplashDone(true)} />}
 
-            <div className="nav-divider desktop-only"></div>
+      <div className="app-shell">
+        {/* Top Signature SLTMobitel Brand Ribbon */}
+        <div className="top-brand-ribbon"></div>
 
-            {/* Desktop Navigation Links */}
-            <nav className="top-nav-links desktop-only">
-              <Link
-                to="/"
-                className={`top-nav-link ${location.pathname === "/" ? "active" : ""}`}
-              >
-                <IconCustomers />
-                <span>Customer Records</span>
-              </Link>
-              <Link
-                to="/customers/new"
-                className={`top-nav-link ${location.pathname === "/customers/new" ? "active" : ""}`}
-              >
-                <IconAddCustomer />
-                <span>Add Customer</span>
+        {/* 1-Line Top Navigation Bar */}
+        <header className="top-nav-bar">
+          <div className="top-nav-container">
+            {/* Left: Brand Logo & Desktop Navigation Links */}
+            <div className="top-nav-left">
+              <Link to="/" className="top-nav-logo">
+                <img src="/logo.png" alt="SLTMobitel Data Center" />
+                <div className="logo-badge-group desktop-only">
+                  <span className="logo-badge-title">IDC PORTAL</span>
+                  <span className="logo-badge-tag">Tier III Cloud & Data Centers</span>
+                </div>
               </Link>
 
-              {isAdmin && (
+              <div className="nav-divider desktop-only"></div>
+
+              {/* Desktop Navigation Links */}
+              <nav className="top-nav-links desktop-only">
                 <Link
-                  to="/admin/users"
-                  className={`top-nav-link ${location.pathname.startsWith("/admin") ? "active" : ""}`}
+                  to="/"
+                  className={`top-nav-link ${location.pathname === "/" ? "active" : ""}`}
                 >
-                  <IconUsers />
-                  <span>User Management</span>
+                  <IconCustomers />
+                  <span>Customer Records</span>
                 </Link>
-              )}
-            </nav>
-          </div>
+                <Link
+                  to="/customers/new"
+                  className={`top-nav-link ${location.pathname === "/customers/new" ? "active" : ""}`}
+                >
+                  <IconAddCustomer />
+                  <span>Add Customer</span>
+                </Link>
 
-          {/* Right: User Profile & Sign Out (Guaranteed 1 line on all screens) */}
-          <div className="top-nav-right">
-            <div className="user-chip" title={`${user.fullName} (${user.role})`}>
-              <div className="user-avatar">{initials}</div>
-              <span className="user-name desktop-only">{user.fullName}</span>
-              <span className="user-role-badge">{user.role}</span>
+                {canManageUsers && (
+                  <Link
+                    to="/admin/users"
+                    className={`top-nav-link ${location.pathname.startsWith("/admin") ? "active" : ""}`}
+                  >
+                    <IconUsers />
+                    <span>User Management</span>
+                  </Link>
+                )}
+              </nav>
             </div>
 
-            <button type="button" className="signout-btn" onClick={logout} title="Sign Out">
-              <IconLogout />
-              <span className="desktop-only">Sign Out</span>
-            </button>
+            {/* Right: User Profile & Sign Out */}
+            <div className="top-nav-right">
+              <div className="user-chip" title={`${user.fullName} (${user.role})`}>
+                <div className="user-avatar">{initials}</div>
+                <span className="user-name desktop-only">{user.fullName}</span>
+                <span className={`user-role-badge ${user.role === "ADMIN" ? "admin" : user.role === "DGM" ? "dgm" : ""}`}>
+                  {user.role === "ACCOUNT_MANAGER" ? "Account Manager" : user.role}
+                </span>
+              </div>
+
+              <button type="button" className="signout-btn" onClick={logout} title="Sign Out">
+                <IconLogout />
+                <span className="desktop-only">Sign Out</span>
+              </button>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      {/* Main Content Area */}
-      <main className="page-content">
-        <Routes>
-          <Route path="/" element={<Protected><Customers /></Protected>} />
-          <Route path="/customers/new" element={<Protected><CustomerForm /></Protected>} />
-          <Route path="/customers/:id" element={<Protected><CustomerForm /></Protected>} />
-          <Route path="/admin/users" element={<Protected admin><AdminUsers /></Protected>} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </main>
+        {/* Main Content Area with Smooth Page Transition */}
+        <main className="page-content page-fade-in" key={location.pathname}>
+          <Routes>
+            <Route path="/" element={<Protected><Customers /></Protected>} />
+            <Route path="/customers/new" element={<Protected><CustomerForm /></Protected>} />
+            <Route path="/customers/:id" element={<Protected><CustomerForm /></Protected>} />
+            <Route path="/admin/users" element={<Protected adminOrDgm><AdminUsers /></Protected>} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </main>
 
-      {/* Fixed Native-Style Bottom Navigation Bar for Mobile */}
-      <nav className="mobile-bottom-nav mobile-only">
-        <Link
-          to="/"
-          className={`mobile-nav-item ${location.pathname === "/" ? "active" : ""}`}
-        >
-          <IconCustomers />
-          <span>Customers</span>
-        </Link>
-        <Link
-          to="/customers/new"
-          className={`mobile-nav-item ${location.pathname === "/customers/new" ? "active" : ""}`}
-        >
-          <IconAddCustomer />
-          <span>Add</span>
-        </Link>
-        {isAdmin && (
-          <Link
-            to="/admin/users"
-            className={`mobile-nav-item ${location.pathname.startsWith("/admin") ? "active" : ""}`}
-          >
-            <IconUsers />
-            <span>Users</span>
-          </Link>
+        {/* Floating Toast Notification */}
+        {toastMsg && (
+          <div className="floating-toast">
+            <svg fill="none" viewBox="0 0 24 24" strokeWidth="2.5" stroke="#38a825" style={{ width: 18, height: 18 }}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+            </svg>
+            <span>{toastMsg}</span>
+          </div>
         )}
-      </nav>
-    </div>
+
+        {/* Fixed Native-Style Bottom Navigation Bar for Mobile */}
+        <nav className="mobile-bottom-nav mobile-only">
+          <Link
+            to="/"
+            className={`mobile-nav-item ${location.pathname === "/" ? "active" : ""}`}
+          >
+            <IconCustomers />
+            <span>Customers</span>
+          </Link>
+          <Link
+            to="/customers/new"
+            className={`mobile-nav-item ${location.pathname === "/customers/new" ? "active" : ""}`}
+          >
+            <IconAddCustomer />
+            <span>Add</span>
+          </Link>
+          {canManageUsers && (
+            <Link
+              to="/admin/users"
+              className={`mobile-nav-item ${location.pathname.startsWith("/admin") ? "active" : ""}`}
+            >
+              <IconUsers />
+              <span>Users</span>
+            </Link>
+          )}
+        </nav>
+      </div>
+    </ToastContext.Provider>
   );
 }

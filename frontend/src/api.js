@@ -1,28 +1,51 @@
+let sessionToken = null;
+
 export function getAuth() {
-  try { return JSON.parse(localStorage.getItem("auth")); } catch { return null; }
+  try {
+    const auth = JSON.parse(localStorage.getItem("auth"));
+    if (auth?.token) {
+      sessionToken = auth.token;
+      const { token, ...safeAuth } = auth;
+      localStorage.setItem("auth", JSON.stringify(safeAuth));
+      return safeAuth;
+    }
+    return auth;
+  } catch { return null; }
 }
 export function setAuth(a) {
-  if (a) localStorage.setItem("auth", JSON.stringify(a)); else localStorage.removeItem("auth");
+  sessionToken = a?.token || null;
+  if (a) {
+    const { token, ...safeAuth } = a;
+    localStorage.setItem("auth", JSON.stringify(safeAuth));
+  } else {
+    localStorage.removeItem("auth");
+  }
 }
 
 export async function api(path, { method = "GET", body } = {}) {
   const headers = { "Content-Type": "application/json" };
-  const a = getAuth();
-  if (a?.token) headers.Authorization = "Bearer " + a.token;
-  const res = await fetch("/api" + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
-  if (res.status === 401 && a) { setAuth(null); window.location.href = "/login"; throw new Error("Session expired"); }
+  const auth = getAuth();
+  if (sessionToken) headers.Authorization = "Bearer " + sessionToken;
+  const res = await fetch("/api" + path, {
+    method,
+    headers,
+    credentials: "include",
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 401 && auth) { setAuth(null); window.location.href = "/login"; throw new Error("Session expired"); }
   if (res.status === 204) return null;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.message || "Request failed (" + res.status + ")");
+  if (data.token) sessionToken = data.token;
   return data;
 }
 
 export async function downloadFile(path, defaultFilename = "export.csv") {
+  const auth = getAuth();
   const headers = {};
-  const a = getAuth();
-  if (a?.token) headers.Authorization = "Bearer " + a.token;
-  const res = await fetch("/api" + path, { headers });
-  if (res.status === 401 && a) {
+  if (sessionToken) headers.Authorization = "Bearer " + sessionToken;
+  const res = await fetch("/api" + path, { headers, credentials: "include" });
+  if (res.status === 401 && auth) {
     setAuth(null);
     window.location.href = "/login";
     throw new Error("Session expired");
