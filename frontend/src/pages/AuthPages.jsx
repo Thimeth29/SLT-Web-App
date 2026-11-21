@@ -64,29 +64,30 @@ export function Login() {
   };
 
   return (
-    <div className="auth-card">
-      <h2>Welcome Back</h2>
+    <div className="auth-card login-card">
+      <h2 id="login-heading">Welcome back</h2>
       <span className="subtitle">Sign in to your SLTMobitel Data Center portal account</span>
 
       {f.error && (
-        <div className="error-banner" style={{ marginBottom: "16px" }}>
+        <div className="error-banner" role="alert" style={{ marginBottom: "16px" }}>
           <span>{f.error}</span>
         </div>
       )}
       {f.info && (
-        <div className="success-banner" style={{ marginBottom: "16px" }}>
+        <div className="success-banner" role="status" style={{ marginBottom: "16px" }}>
           <span>{f.info}</span>
         </div>
       )}
 
-      <form className="auth-form" onSubmit={submit} autoComplete="off">
+      <form className="auth-form" onSubmit={submit} autoComplete="on" aria-labelledby="login-heading">
         <div className="form-field">
-          <label>Company Email Address</label>
+          <label htmlFor="login-email">Company email address</label>
           <input
+            id="login-email"
             type="email"
             required
             autoFocus
-            autoComplete="off"
+            autoComplete="email"
             placeholder="name@slt.com.lk"
             {...f.bind("email")}
           />
@@ -94,7 +95,7 @@ export function Login() {
 
         <div className="form-field">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <label>Password</label>
+            <label htmlFor="login-password">Password</label>
             <Link
               to="/forgot"
               style={{
@@ -109,9 +110,10 @@ export function Login() {
           </div>
           <div className="password-input-group">
             <input
+              id="login-password"
               type={showPassword ? "text" : "password"}
               required
-              autoComplete="new-password"
+              autoComplete="current-password"
               placeholder="••••••••"
               {...f.bind("password")}
             />
@@ -119,7 +121,8 @@ export function Login() {
               type="button"
               className="password-toggle-btn"
               onClick={() => setShowPassword(!showPassword)}
-              title={showPassword ? "Hide password" : "Show password"}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-pressed={showPassword}
             >
               <EyeIcon open={showPassword} />
             </button>
@@ -130,6 +133,7 @@ export function Login() {
           type="submit"
           disabled={loading}
           className="auth-submit-btn"
+          aria-busy={loading}
           style={{ width: "100%", marginTop: "8px" }}
         >
           {loading ? "Signing in..." : "Sign In to Portal"}

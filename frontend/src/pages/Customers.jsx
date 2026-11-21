@@ -267,6 +267,7 @@ export default function Customers() {
         <button
           type="button"
           className={`location-pill ${location === "" ? "active" : ""}`}
+          aria-pressed={location === ""}
           onClick={() => { setLocation(""); setPage(0); }}
         >
           All Locations
@@ -274,6 +275,7 @@ export default function Customers() {
         <button
           type="button"
           className={`location-pill ${location === "HEADQUARTERS" ? "active" : ""}`}
+          aria-pressed={location === "HEADQUARTERS"}
           onClick={() => { setLocation("HEADQUARTERS"); setPage(0); }}
         >
           <span className="pill-dot" style={{ background: "var(--slt-blue-700)" }}></span>
@@ -282,6 +284,7 @@ export default function Customers() {
         <button
           type="button"
           className={`location-pill ${location === "WELIKADA" ? "active cyan" : ""}`}
+          aria-pressed={location === "WELIKADA"}
           onClick={() => { setLocation("WELIKADA"); setPage(0); }}
         >
           <span className="pill-dot" style={{ background: "var(--idc-cyan-500)" }}></span>
@@ -290,6 +293,7 @@ export default function Customers() {
         <button
           type="button"
           className={`location-pill ${location === "PITIPANA" ? "active green" : ""}`}
+          aria-pressed={location === "PITIPANA"}
           onClick={() => { setLocation("PITIPANA"); setPage(0); }}
         >
           <span className="pill-dot" style={{ background: "var(--mobitel-green-500)" }}></span>
@@ -303,6 +307,7 @@ export default function Customers() {
           <div className="search-input-wrapper">
             <SearchIcon />
             <input
+              aria-label="Search customer records"
               placeholder="Search by customer, organization, service ID, manager, or email..."
               value={q}
               onChange={(e) => {
@@ -313,22 +318,8 @@ export default function Customers() {
           </div>
 
           <select
-            value={location}
-            onChange={(e) => {
-              setLocation(e.target.value);
-              setPage(0);
-            }}
-          >
-            <option value="">All Locations</option>
-            {Object.entries(LOCATIONS).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </select>
-
-          <select
             value={serviceType}
+            aria-label="Filter by service type"
             onChange={(e) => {
               setServiceType(e.target.value);
               setPage(0);

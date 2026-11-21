@@ -5,7 +5,6 @@ import { Forgot, Login, Register, Reset, Verify } from "./pages/AuthPages.jsx";
 import Customers from "./pages/Customers.jsx";
 import CustomerForm from "./pages/CustomerForm.jsx";
 import AdminUsers from "./pages/AdminUsers.jsx";
-import SplashScreen from "./components/SplashScreen.jsx";
 
 // Global Toast System for User-Friendly Instant Feedback
 const ToastContext = createContext(null);
@@ -56,7 +55,6 @@ export default function App() {
   const { user, logout, isAdmin, canManageUsers } = useAuth();
   const location = useLocation();
   const [toastMsg, setToastMsg] = useState("");
-  const [splashDone, setSplashDone] = useState(false);
 
   const showToast = (msg) => {
     setToastMsg(msg);
@@ -67,9 +65,7 @@ export default function App() {
   if (!user) {
     return (
       <ToastContext.Provider value={{ showToast }}>
-        {!splashDone && <SplashScreen onComplete={() => setSplashDone(true)} />}
-
-        <div className="auth-wrapper page-fade-in">
+        <div className={`auth-wrapper ${location.pathname === "/login" ? "login-page" : ""}`}>
           <div className="auth-brand-header">
             <img src="/logo.png" alt="SLTMobitel Data Center" className="auth-logo-img" />
             <div className="auth-brand-sub">Internet Data Center Customer Portal</div>
@@ -104,8 +100,6 @@ export default function App() {
 
   return (
     <ToastContext.Provider value={{ showToast }}>
-      {!splashDone && <SplashScreen onComplete={() => setSplashDone(true)} />}
-
       <div className="app-shell">
         {/* Top Signature SLTMobitel Brand Ribbon */}
         <div className="top-brand-ribbon"></div>
@@ -173,7 +167,7 @@ export default function App() {
         </header>
 
         {/* Main Content Area with Smooth Page Transition */}
-        <main className="page-content page-fade-in" key={location.pathname}>
+        <main className="page-content" key={location.pathname}>
           <Routes>
             <Route path="/" element={<Protected><Customers /></Protected>} />
             <Route path="/customers/new" element={<Protected><CustomerForm /></Protected>} />

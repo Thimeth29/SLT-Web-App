@@ -217,16 +217,22 @@ export default function CustomerForm() {
 
             {/* Interactive Location Choice Cards */}
             <div className="form-field full" style={{ marginTop: "6px" }}>
-              <label>Select Data Center Facility Location *</label>
-              <div className="location-selector-grid">
+              <label id="location-selector-label">Select Data Center Facility Location *</label>
+              <div className="location-selector-grid" role="radiogroup" aria-labelledby="location-selector-label">
                 {Object.entries(LOCATION_META).map(([key, meta]) => {
                   const isSel = v.location === key;
                   return (
-                    <div
+                    <label
                       key={key}
                       className={`location-choice-card ${isSel ? `selected ${meta.color}` : ""}`}
-                      onClick={() => setV({ ...v, location: key })}
                     >
+                      <input
+                        type="radio"
+                        name="customer-location"
+                        value={key}
+                        checked={isSel}
+                        onChange={() => setV({ ...v, location: key })}
+                      />
                       <div className="choice-top-row">
                         <span className={`choice-tag ${meta.color}`}>{meta.tag}</span>
                         {isSel && (
@@ -237,7 +243,7 @@ export default function CustomerForm() {
                       </div>
                       <span className="choice-name">{meta.name}</span>
                       <span className="choice-desc">{meta.description}</span>
-                    </div>
+                    </label>
                   );
                 })}
               </div>

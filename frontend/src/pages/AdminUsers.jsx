@@ -11,8 +11,8 @@ const ROLE_LABELS = {
 
 const ROLE_STYLE = {
   ADMIN: { background: "var(--slt-blue-100)", color: "var(--slt-blue-700)", border: "1px solid var(--slt-blue-200)" },
-  DGM: { background: "#fef3c7", color: "#b45309", border: "1px solid #fde68a" },
-  ACCOUNT_MANAGER: { background: "var(--slate-100)", color: "var(--slate-700)", border: "1px solid var(--slate-200)" },
+  DGM: { background: "var(--idc-cyan-100)", color: "var(--idc-cyan-800)", border: "1px solid var(--idc-cyan-100)" },
+  ACCOUNT_MANAGER: { background: "var(--mobitel-green-50)", color: "var(--mobitel-green-700)", border: "1px solid var(--mobitel-green-200)" },
 };
 
 export default function AdminUsers() {
@@ -180,7 +180,7 @@ export default function AdminUsers() {
                                 type="button"
                                 className="secondary-btn"
                                 onClick={() => setRole(u, "ADMIN")}
-                                style={{ fontSize: "11px", padding: "4px 10px", color: "var(--slt-blue-700)", borderColor: "var(--slt-blue-300)" }}
+                                style={{ fontSize: "11px", padding: "4px 10px", color: "var(--slt-blue-700)", borderColor: "var(--slt-blue-200)" }}
                               >
                                 → Admin
                               </button>
@@ -190,7 +190,7 @@ export default function AdminUsers() {
                                 type="button"
                                 className="secondary-btn"
                                 onClick={() => setRole(u, "DGM")}
-                                style={{ fontSize: "11px", padding: "4px 10px", color: "#b45309", borderColor: "#fde68a" }}
+                                style={{ fontSize: "11px", padding: "4px 10px", color: "var(--idc-cyan-800)", borderColor: "var(--idc-cyan-100)" }}
                               >
                                 → DGM
                               </button>
