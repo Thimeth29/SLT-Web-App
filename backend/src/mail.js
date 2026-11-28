@@ -4,6 +4,9 @@ import { cfg } from "./config.js";
 const transport = nodemailer.createTransport({
   host: cfg.mail.host, port: cfg.mail.port, secure: cfg.mail.secure,
   auth: cfg.mail.user ? { user: cfg.mail.user, pass: cfg.mail.pass } : undefined,
+  connectionTimeout: 10000,
+  greetingTimeout: 10000,
+  socketTimeout: 20000,
 });
 
 const htmlWrap = (title, bodyHtml) => `<!DOCTYPE html>
@@ -36,6 +39,15 @@ const htmlWrap = (title, bodyHtml) => `<!DOCTYPE html>
 
 const send = (to, subject, text, html) =>
   transport.sendMail({ from: `"SLTMobitel IDC Portal" <${cfg.mail.from}>`, to, subject, text, html });
+
+const escapeHtml = (value) =>
+  String(value ?? "").replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[char]);
 
 export const sendVerification = (to, token) => {
   const link = cfg.frontendUrl + "/verify?token=" + token;
@@ -70,4 +82,46 @@ export const sendReset = (to, token) => {
     <p style="margin:0;font-size:12px;color:#94a3b8;text-align:center;">If the button doesn't work, copy and paste this link:<br><span style="color:#004b9e;word-break:break-all;">${link}</span></p>
   `);
   return send(to, "Reset your SLTMobitel IDC Portal password", text, html);
+};
+
+export const sendCustomerApprovalRequest = (to, customer) => {
+  const link = cfg.frontendUrl + "/approvals";
+  const text = [
+    "A new customer record is waiting for review in the SLTMobitel IDC Customer Portal.",
+    "",
+    `Customer: ${customer.customerName}`,
+    `Organization: ${customer.organization}`,
+    `Submitted by: ${customer.ownerName} (${customer.ownerEmail})`,
+    "",
+    `Review the request in the portal: ${link}`,
+  ].join("\n");
+  const html = htmlWrap("Customer Approval Requested", `
+    <h2 style="margin:0 0 8px;font-size:22px;font-weight:800;color:#1e293b;">Customer Record Needs Review</h2>
+    <p style="margin:0 0 20px;font-size:14px;color:#64748b;">A new customer profile is waiting for your decision. It will appear in the customer directory after approval.</p>
+    <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 24px;">
+      <tr><td style="padding:9px 0;color:#64748b;font-size:13px;border-bottom:1px solid #e2e8f0;">Customer</td><td style="padding:9px 0;color:#1e293b;font-size:13px;font-weight:700;border-bottom:1px solid #e2e8f0;">${escapeHtml(customer.customerName)}</td></tr>
+      <tr><td style="padding:9px 0;color:#64748b;font-size:13px;border-bottom:1px solid #e2e8f0;">Organization</td><td style="padding:9px 0;color:#1e293b;font-size:13px;border-bottom:1px solid #e2e8f0;">${escapeHtml(customer.organization)}</td></tr>
+      <tr><td style="padding:9px 0;color:#64748b;font-size:13px;">Submitted by</td><td style="padding:9px 0;color:#1e293b;font-size:13px;">${escapeHtml(customer.ownerName)} (${escapeHtml(customer.ownerEmail)})</td></tr>
+    </table>
+    <div style="text-align:center;margin:0 0 8px;">
+      <a href="${escapeHtml(link)}" style="display:inline-block;background:linear-gradient(135deg,#004b9e,#003580);color:#ffffff;text-decoration:none;padding:14px 36px;border-radius:8px;font-size:15px;font-weight:700;">Review in Portal</a>
+    </div>
+  `);
+  return send(to, "Customer record awaiting approval", text, html);
+};
+
+export const sendCustomerApprovalOutcome = (to, customer, decision, reason) => {
+  const approved = decision === "APPROVED";
+  const subject = approved ? "Customer record approved" : "Customer record not approved";
+  const text = approved
+    ? `Your customer record "${customer.customerName}" has been approved and is now available in the customer directory.`
+    : `Your customer record "${customer.customerName}" was not approved.\n\nReviewer note: ${reason}`;
+  const html = htmlWrap(subject, `
+    <h2 style="margin:0 0 8px;font-size:22px;font-weight:800;color:#1e293b;">${approved ? "Customer Record Approved" : "Customer Record Not Approved"}</h2>
+    <p style="margin:0 0 16px;font-size:14px;color:#64748b;">${approved
+      ? `Your customer record <strong>${escapeHtml(customer.customerName)}</strong> has been approved and is now available in the customer directory.`
+      : `Your customer record <strong>${escapeHtml(customer.customerName)}</strong> was not approved.`}</p>
+    ${approved ? "" : `<div style="background:#f0f7ff;border:1px solid #bfdbfe;border-radius:8px;padding:16px 20px;"><p style="margin:0;font-size:13px;color:#1e3a5f;"><strong>Reviewer note:</strong> ${escapeHtml(reason)}</p></div>`}
+  `);
+  return send(to, subject, text, html);
 };

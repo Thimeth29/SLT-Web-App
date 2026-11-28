@@ -2,6 +2,7 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import crypto from "node:crypto";
+import { logActivity } from "../audit.js";
 import { cfg } from "../config.js";
 import { pool } from "../db.js";
 import { EMAIL_RE, HttpError, require_, str, wrap } from "../http.js";
@@ -94,7 +95,14 @@ router.post("/login", wrap(async (req, res) => {
   if (!u.enabled) throw new HttpError(403, "Email not verified. Check your inbox.");
   const token = jwt.sign({ role: u.role }, cfg.jwtSecret, { subject: String(u.id), expiresIn: cfg.jwtExpiry });
   setSessionCookie(res, token);
-  res.json({ fullName: u.full_name, email: u.email, role: u.role });
+  await logActivity({
+    actor: u,
+    action: "LOGIN",
+    targetType: "USER",
+    targetId: u.id,
+    details: `${u.full_name} (${u.role}) signed in`,
+  });
+  res.json({ token, fullName: u.full_name, email: u.email, role: u.role });
 }));
 
 router.post("/logout", (req, res) => {

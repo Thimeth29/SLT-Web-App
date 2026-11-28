@@ -6,10 +6,12 @@ export const useAuth = () => useContext(Ctx);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(getAuth());
-  const login = (a) => { store(a); setUser(a); };
+  const login = (a) => { store(a); setUser(getAuth()); };
   const logout = async () => {
     try {
       await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
+    } catch {
+      // ignore network errors during logout
     } finally {
       store(null);
       setUser(null);

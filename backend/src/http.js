@@ -20,7 +20,7 @@ export async function authenticate(req, res, next) {
   try {
     const h = req.headers.authorization || "";
     const bearer = h.startsWith("Bearer ") ? h.slice(7) : "";
-    const token = req.cookies?.portal_session || bearer;
+    const token = bearer || req.cookies?.portal_session;
     if (!token) return res.status(401).json({ message: "Not authenticated" });
     let payload;
     try { payload = jwt.verify(token, cfg.jwtSecret); } catch { return res.status(401).json({ message: "Invalid or expired session" }); }

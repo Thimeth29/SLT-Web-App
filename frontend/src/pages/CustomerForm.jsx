@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import { api } from "../api.js";
+import { useAuth } from "../auth.jsx";
 import { useToast } from "../App.jsx";
 import { CONTACT_TYPES, LOCATION_META, LOCATIONS, SERVICE_META, SERVICE_TYPES } from "../constants.js";
 
@@ -51,6 +52,7 @@ function TrashIcon() {
 export default function CustomerForm() {
   const { id } = useParams();
   const nav = useNavigate();
+  const { isAdmin } = useAuth();
   const { showToast } = useToast();
   const [v, setV] = useState(EMPTY);
   const [error, setError] = useState("");
@@ -91,6 +93,26 @@ export default function CustomerForm() {
   const submit = async (e) => {
     e.preventDefault();
     setError("");
+
+    const requiredValues = [
+      v.customerName,
+      v.organization,
+      v.accountManager,
+      v.contactNumber,
+      v.email,
+      v.location,
+      ...v.services.flatMap((service) => [service.serviceId, service.serviceType]),
+      ...v.contacts.map((contact) => contact.name),
+    ];
+    if (!v.services.length || requiredValues.some((value) => !value?.trim())) {
+      setError("Complete all required customer and service fields before submitting.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim())) {
+      setError("Enter a valid customer email address.");
+      return;
+    }
+
     setSaving(true);
 
     const body = {
@@ -108,11 +130,17 @@ export default function CustomerForm() {
     };
 
     try {
-      await api(id ? "/customers/" + id : "/customers", {
+      const saved = await api(id ? "/customers/" + id : "/customers", {
         method: id ? "PUT" : "POST",
         body,
       });
-      showToast(id ? "Customer profile updated successfully!" : "New customer profile created!");
+      showToast(
+        id
+          ? "Customer profile updated successfully!"
+          : saved.approvalStatus === "APPROVED"
+            ? "Customer profile created successfully!"
+            : saved.notificationWarning || "Customer submitted for approval. Status: Pending."
+      );
       nav("/");
     } catch (err) {
       setError(err.message || "Failed to save customer");
@@ -139,12 +167,16 @@ export default function CustomerForm() {
       </div>
 
       {error && (
-        <div className="error-banner" style={{ marginBottom: "18px" }}>
+        <div className="error-banner" role="alert" style={{ marginBottom: "18px" }}>
           <span>{error}</span>
         </div>
       )}
 
-      <form onSubmit={submit} className="unified-form-card">
+      <form
+        onSubmit={submit}
+        noValidate
+        className="unified-form-card"
+      >
         {/* Section 1: Customer Profile & Primary Facility */}
         <div className="form-section">
           <div className="section-header-branded">
@@ -384,7 +416,11 @@ export default function CustomerForm() {
           </button>
           <button type="submit" className="save-customer-btn" disabled={saving}>
             <CheckIcon />
-            <span>{saving ? "Saving Record..." : id ? "Update Customer Profile" : "Save Customer Profile"}</span>
+            <span>
+              {saving
+                ? id ? "Saving changes..." : isAdmin ? "Saving customer..." : "Submitting for approval..."
+                : id ? "Update Customer Profile" : "Save Customer Profile"}
+            </span>
           </button>
         </div>
       </form>

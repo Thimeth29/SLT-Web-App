@@ -63,7 +63,7 @@ function CopyIcon() {
 }
 
 export default function Customers() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, canManageUsers } = useAuth();
   const { showToast } = useToast();
   const [q, setQ] = useState("");
   const [customerName, setCustomerName] = useState("");
@@ -80,6 +80,9 @@ export default function Customers() {
   const [exporting, setExporting] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [tableLoading, setTableLoading] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deleting, setDeleting] = useState(false);
 
   // Build query params based on current filter state
   const buildParams = useCallback(() => {
@@ -148,14 +151,32 @@ export default function Customers() {
     }
   };
 
-  const remove = async (c) => {
-    if (!confirm(`Are you sure you want to delete customer "${c.customerName}" and all associated data center services?`)) return;
+  const openDeleteModal = (c) => {
+    setDeleteTarget(c);
+    setDeleteConfirmText("");
+    setError("");
+  };
+
+  const closeDeleteModal = () => {
+    if (deleting) return;
+    setDeleteTarget(null);
+    setDeleteConfirmText("");
+  };
+
+  const confirmDelete = async (e) => {
+    e.preventDefault();
+    if (!deleteTarget || deleteConfirmText.trim() !== "confirm") return;
+    setDeleting(true);
     try {
-      await api("/customers/" + c.id, { method: "DELETE" });
-      showToast(`Customer "${c.customerName}" deleted`);
+      await api("/customers/" + deleteTarget.id, { method: "DELETE" });
+      showToast(`Customer "${deleteTarget.customerName}" deleted`);
+      setDeleteTarget(null);
+      setDeleteConfirmText("");
       load();
-    } catch (e) {
-      setError(e.message);
+    } catch (err) {
+      setError(err.message || "Failed to delete customer");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -425,6 +446,7 @@ export default function Customers() {
                 <th>Additional Contacts</th>
                 <th>Services (ID & Type)</th>
                 <th>Location</th>
+                <th>Status</th>
                 <th>Account Manager</th>
                 {isAdmin && <th>Entered By</th>}
                 <th style={{ textAlign: "right" }}>Actions</th>
@@ -433,6 +455,13 @@ export default function Customers() {
             <tbody>
               {data.items.map((c) => {
                 const locClass = c.location ? c.location.toLowerCase() : "headquarters";
+                const statusKey = (c.approvalStatus || "APPROVED").toLowerCase();
+                const statusLabel =
+                  c.approvalStatus === "PENDING"
+                    ? "Pending"
+                    : c.approvalStatus === "REJECTED"
+                      ? "Not Approved"
+                      : "Approved";
                 return (
                   <tr key={c.id}>
                     <td>
@@ -503,6 +532,18 @@ export default function Customers() {
                       </span>
                     </td>
                     <td>
+                      <span
+                        className={`approval-badge ${statusKey}`}
+                        title={c.approvalStatus === "REJECTED" && c.approvalReason ? `Reason: ${c.approvalReason}` : statusLabel}
+                      >
+                        <span className="approval-dot"></span>
+                        {statusLabel}
+                      </span>
+                      {c.approvalStatus === "REJECTED" && c.approvalReason && (
+                        <div className="approval-reason-note">{c.approvalReason}</div>
+                      )}
+                    </td>
+                    <td>
                       <span style={{ fontWeight: 600, color: "var(--slate-800)" }}>{c.accountManager}</span>
                     </td>
                     {isAdmin && (
@@ -516,11 +557,11 @@ export default function Customers() {
                           <EditIcon />
                           <span>Edit</span>
                         </Link>
-                        {isAdmin && (
+                        {canManageUsers && (
                           <button
                             type="button"
                             className="action-btn-danger"
-                            onClick={() => remove(c)}
+                            onClick={() => openDeleteModal(c)}
                             title="Delete Customer Record"
                           >
                             <TrashIcon />
@@ -533,7 +574,7 @@ export default function Customers() {
               })}
               {data.items.length === 0 && (
                 <tr>
-                  <td colSpan={isAdmin ? 8 : 7} style={{ textAlign: "center", padding: "56px 20px" }}>
+                  <td colSpan={isAdmin ? 9 : 8} style={{ textAlign: "center", padding: "56px 20px" }}>
                     <div style={{ maxWidth: "380px", margin: "0 auto", display: "flex", flexDirection: "column", alignItems: "center", gap: "12px" }}>
                       <div style={{ width: 56, height: 56, borderRadius: "50%", background: "var(--slt-blue-50)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--slt-blue-700)" }}>
                         <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ width: 28, height: 28 }}>
@@ -595,6 +636,62 @@ export default function Customers() {
           )}
         </div>
       </div>
+
+      {/* AWS-Style Confirm Delete Modal */}
+      {deleteTarget && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title" onClick={closeDeleteModal}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div className="modal-danger-icon">
+                <TrashIcon />
+              </div>
+              <div>
+                <h3 id="delete-modal-title" style={{ margin: 0, fontSize: "17px", color: "var(--slate-900)" }}>
+                  Delete Customer Record
+                </h3>
+                <p style={{ margin: "2px 0 0", fontSize: "12.5px", color: "var(--slate-500)" }}>
+                  Permanent action — cannot be undone
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={confirmDelete}>
+              <div className="modal-body">
+                <p style={{ margin: "0 0 12px", fontSize: "13.5px", color: "var(--slate-700)", lineHeight: 1.5 }}>
+                  You are about to permanently delete <strong>{deleteTarget.customerName}</strong>{" "}
+                  ({deleteTarget.organization}) and all of its associated data center services and contacts.
+                </p>
+                <label className="modal-confirm-label" htmlFor="delete-confirm-input">
+                  To confirm deletion, type <code>confirm</code> in the box below:
+                </label>
+                <input
+                  id="delete-confirm-input"
+                  type="text"
+                  autoFocus
+                  autoComplete="off"
+                  placeholder="confirm"
+                  value={deleteConfirmText}
+                  onChange={(e) => setDeleteConfirmText(e.target.value)}
+                  className="modal-confirm-input"
+                />
+              </div>
+
+              <div className="modal-footer">
+                <button type="button" className="secondary-btn" onClick={closeDeleteModal} disabled={deleting}>
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="modal-delete-btn"
+                  disabled={deleteConfirmText.trim() !== "confirm" || deleting}
+                >
+                  {deleting ? "Deleting..." : "Delete Customer"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

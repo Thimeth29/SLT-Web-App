@@ -4,7 +4,7 @@ import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import { cfg } from "./config.js";
-import { initDb } from "./db.js";
+import { initDb, pool } from "./db.js";
 import { adminOnly, adminOrDgm, authenticate } from "./http.js";
 import adminRoutes from "./routes/admin.js";
 import authRoutes from "./routes/auth.js";
@@ -51,6 +51,10 @@ const registrationLimiter = rateLimit({
   message: { message: "Too many registration attempts. Please try again later." },
 });
 
+app.get("/api/health", (_req, res) => {
+  res.json({ service: "customer-portal-api", status: "ok" });
+});
+
 app.use("/api/auth/login", authLimiter);
 app.use("/api/auth/register", registrationLimiter);
 app.use("/api/auth/forgot", authLimiter);
@@ -71,4 +75,13 @@ app.use((err, req, res, next) => {
 });
 
 await initDb();
-app.listen(cfg.port, () => console.log("API listening on http://localhost:" + cfg.port));
+const server = app.listen(cfg.port, () => console.log("API listening on http://localhost:" + cfg.port));
+server.on("error", (error) => {
+  if (error.code !== "EADDRINUSE") throw error;
+  console.error(`API port ${cfg.port} is already in use. The existing API will continue running.`);
+  pool.end().catch((closeError) => {
+    console.error("Could not close the database pool after startup failed:", closeError);
+  }).finally(() => {
+    process.exitCode = 1;
+  });
+});

@@ -3,7 +3,9 @@ import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./auth.jsx";
 import { Forgot, Login, Register, Reset, Verify } from "./pages/AuthPages.jsx";
 import Customers from "./pages/Customers.jsx";
+import CustomerApprovals from "./pages/CustomerApprovals.jsx";
 import CustomerForm from "./pages/CustomerForm.jsx";
+import AdminLogs from "./pages/AdminLogs.jsx";
 import AdminUsers from "./pages/AdminUsers.jsx";
 
 // Global Toast System for User-Friendly Instant Feedback
@@ -39,6 +41,22 @@ function IconUsers() {
   return (
     <svg fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" style={{ width: 18, height: 18 }}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z" />
+    </svg>
+  );
+}
+
+function IconApprovals() {
+  return (
+    <svg fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" style={{ width: 18, height: 18 }}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75l2.25 2.25L15 10.5m6.75 1.5a9.75 9.75 0 11-19.5 0 9.75 9.75 0 0119.5 0z" />
+    </svg>
+  );
+}
+
+function IconLogs() {
+  return (
+    <svg fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" style={{ width: 18, height: 18 }}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 12h16.5m-16.5 3.75h16.5M3.75 8.25h16.5M3.75 4.5h16.5" />
     </svg>
   );
 }
@@ -138,11 +156,31 @@ export default function App() {
 
                 {canManageUsers && (
                   <Link
+                    to="/approvals"
+                    className={`top-nav-link ${location.pathname === "/approvals" ? "active" : ""}`}
+                  >
+                    <IconApprovals />
+                    <span>Approvals</span>
+                  </Link>
+                )}
+
+                {canManageUsers && (
+                  <Link
                     to="/admin/users"
-                    className={`top-nav-link ${location.pathname.startsWith("/admin") ? "active" : ""}`}
+                    className={`top-nav-link ${location.pathname === "/admin/users" ? "active" : ""}`}
                   >
                     <IconUsers />
                     <span>User Management</span>
+                  </Link>
+                )}
+
+                {isAdmin && (
+                  <Link
+                    to="/admin/logs"
+                    className={`top-nav-link ${location.pathname === "/admin/logs" ? "active" : ""}`}
+                  >
+                    <IconLogs />
+                    <span>Activity Logs</span>
                   </Link>
                 )}
               </nav>
@@ -172,7 +210,9 @@ export default function App() {
             <Route path="/" element={<Protected><Customers /></Protected>} />
             <Route path="/customers/new" element={<Protected><CustomerForm /></Protected>} />
             <Route path="/customers/:id" element={<Protected><CustomerForm /></Protected>} />
+            <Route path="/approvals" element={<Protected adminOrDgm><CustomerApprovals /></Protected>} />
             <Route path="/admin/users" element={<Protected adminOrDgm><AdminUsers /></Protected>} />
+            <Route path="/admin/logs" element={<Protected adminOnly><AdminLogs /></Protected>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
@@ -205,11 +245,29 @@ export default function App() {
           </Link>
           {canManageUsers && (
             <Link
+              to="/approvals"
+              className={`mobile-nav-item ${location.pathname === "/approvals" ? "active" : ""}`}
+            >
+              <IconApprovals />
+              <span>Approvals</span>
+            </Link>
+          )}
+          {canManageUsers && (
+            <Link
               to="/admin/users"
-              className={`mobile-nav-item ${location.pathname.startsWith("/admin") ? "active" : ""}`}
+              className={`mobile-nav-item ${location.pathname === "/admin/users" ? "active" : ""}`}
             >
               <IconUsers />
               <span>Users</span>
+            </Link>
+          )}
+          {isAdmin && (
+            <Link
+              to="/admin/logs"
+              className={`mobile-nav-item ${location.pathname === "/admin/logs" ? "active" : ""}`}
+            >
+              <IconLogs />
+              <span>Logs</span>
             </Link>
           )}
         </nav>
